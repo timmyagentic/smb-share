@@ -2,8 +2,8 @@
   <img src="https://smb.timmyagentic.si/assets/icon.svg" width="72" height="72" alt="SMB Share">
   <h1>SMB Share · SMB 分享</h1>
   <p><strong>在 Android 分享菜单里点一下，把文件直接送到 Mac。</strong></p>
-  <p>局域网直传 · 完成即通知 · 约 315 KiB · MIT 开源</p>
-  <p><a href="https://smb.timmyagentic.si">项目官网</a> · <a href="https://smb.timmyagentic.si/downloads/SMB-Share-1.1.1.apk">下载 1.1.1 APK</a> · <a href="#快速开始">快速开始</a> · <a href="#已知限制">已知限制</a> · <a href="https://github.com/timmyagentic/smb-share/issues">反馈问题</a></p>
+  <p>局域网直传 · 完成即通知 · 约 351 KiB · MIT 开源</p>
+  <p><a href="https://smb.timmyagentic.si">项目官网</a> · <a href="https://github.com/timmyagentic/smb-share/releases/download/v1.1.2/SMB-Share-1.1.2.apk">下载 1.1.2 APK</a> · <a href="#快速开始">快速开始</a> · <a href="#已知限制">已知限制</a> · <a href="https://github.com/timmyagentic/smb-share/issues">反馈问题</a></p>
 </div>
 
 手机和 Mac 连上同一局域网后，从 Android 分享菜单选择 **SMB 分享**，文件就会直接写入 Mac 的共享文件夹。Mac 无需安装客户端，文件不经过云端。
@@ -20,16 +20,16 @@
 - 接收端：已启用 SMB2/3 的共享文件夹；当前主要验证 macOS 文件共享。
 - 网络：手机与接收端可通过局域网互相访问，目标 SMB 端口为 **445**。
 
-**[下载 SMB Share 1.1.1 APK](https://smb.timmyagentic.si/downloads/SMB-Share-1.1.1.apk)**
+**[下载 SMB Share 1.1.2 APK](https://github.com/timmyagentic/smb-share/releases/download/v1.1.2/SMB-Share-1.1.2.apk)**
 
 [安装与首次使用说明](INSTALL.md)提供手机安装、共享配置和首次传输步骤。
 
 安装时，Android 可能要求允许浏览器或文件管理器安装未知来源应用。首次使用请允许 App 的通知权限，以便查看上传结果。
 
-可使用 [SHA256SUMS.txt](https://smb.timmyagentic.si/downloads/SHA256SUMS.txt) 核对下载文件：
+可使用 [SHA256SUMS.txt](https://github.com/timmyagentic/smb-share/releases/download/v1.1.2/SHA256SUMS.txt) 核对下载文件：
 
 ```bash
-shasum -a 256 SMB-Share-1.1.1.apk
+shasum -a 256 SMB-Share-1.1.2.apk
 ```
 
 当前 APK 是个人使用构建，使用开发签名，并非应用商店发行版。覆盖升级需使用相同签名；自行构建的 APK 可能无法直接覆盖官网构建。源码中的 `versionName` 是用户可见版本，`versionCode` 是持续递增的 Android 内部升级编号。
@@ -38,38 +38,36 @@ shasum -a 256 SMB-Share-1.1.1.apk
 
 ### 1. 在 Mac 上开启共享
 
+可以只使用系统设置，也可以用[一次性助手或终端脚本](mac-setup/README.md)准备专用收件箱。无需安装常驻客户端。[下载 Mac 助手](https://github.com/timmyagentic/smb-share/releases/download/v1.1.2/SMB-Share-Setup-1.1.zip) · [下载终端脚本](https://github.com/timmyagentic/smb-share/releases/download/v1.1.2/SMB-Share-Setup-1.1.zsh)。以下是手动设置步骤。
+
 1. 打开 **系统设置 → 通用 → 共享**，启用「文件共享」。不同 macOS 版本的菜单位置可能略有差异。
 2. 添加一个专门接收手机文件的文件夹，例如 `PhoneInbox`。
 3. 在文件共享的「选项」中启用通过 SMB 共享文件，并允许用于连接的 Mac 账户。
 4. 为该账户授予接收文件夹的读写权限。
-5. 记下 Mac 当前的局域网 IP、共享名称和账户短用户名。
+5. 保持 Mac 唤醒，回到手机选择设备。
 
-Mac 应保持唤醒，并与手机处于能够互访的网络；访客 Wi-Fi 或启用了设备隔离的无线网络可能阻止连接。
+Mac 与手机应处于能够互访的网络；访客 Wi-Fi 或启用了设备隔离的无线网络可能阻止连接。
 
 ### 2. 在手机上配置接收端
 
-打开 App → **连接设置**，填写：
+在手机选择附近已开启 SMB 共享的 Mac，输入账户名和登录密码，选接收文件夹并验证。手机支持发现局域网内通过 Bonjour 广播的 SMB 设备（私有 IPv4、445 端口）。找不到时可粘贴 `smb://` 地址。请先核对设备，附近也可能有其他人的电脑和 NAS。
 
-| 字段 | 填写内容 |
-| --- | --- |
-| Mac 地址 | Mac 的局域网 IPv4 地址；不要包含 `smb://`、路径或端口 |
-| 共享名称 | SMB 共享名称，例如 `PhoneInbox`；不是 Mac 上的完整文件夹路径 |
-| 用户名 | 获准使用 SMB 的 Mac 账户短用户名 |
-| Mac 登录密码 | 该账户的登录密码，不是 Apple 账户密码 |
+若从系统分享进入，请点「发送」继续刚才的文件。可选在指定共享中创建「手机收件箱」。App 会检查写入、重命名及清理权限，再保存连接。详见[首次使用说明](INSTALL.md#3-在手机上配置一次)。
 
-保存后即可开始分享。再次编辑设置时，密码留空会保留已保存密码；勾选「显示密码」只影响本次输入的可见性。关闭窗口会清空未保存的输入。
+文件夹列表不可用时，输入共享名称即可。编辑同一设备的同一账户时，可留空密码沿用已保存的密码。
 
 ### 3. 从其他 App 分享文件
 
 1. 在文件管理器或相册中选中一个或多个文件。
 2. 打开系统分享菜单，选择 **SMB 分享**。
-3. 配置和通知权限齐备时，上传会自动开始，无需再点「发送到 Mac」。
+3. 配置和通知权限齐备时，上传会自动开始，无需再点「发送」。
 4. 大文件自动打开传输进度页，请保持前台、不要锁屏；小文件可留在原应用等待通知。
-5. 确认 **「传输完成」** 或 **「已发送到 Mac」** 通知，再到共享文件夹查看结果。
+5. 从系统分享直接打开的进度页，若在 3 秒内成功且已允许结果通知，会自动返回原应用。
+6. 确认 **「已发送」** 通知，再到共享文件夹查看结果。
 
 首次使用时可能先进入配置或权限界面。已有传输尚未结束时，新分享会加入队列。
 
-如果从 SMB Share 主界面点「选择文件」，则需要再点「发送到 Mac」。需要中止时，可在主界面点「取消传输」。
+如果从 SMB Share 主界面点「选文件」，则需要再点「发送」。需要中止时，可在主界面点「取消」。
 
 ## 能做什么
 
@@ -83,7 +81,7 @@ Mac 应保持唤醒，并与手机处于能够互访的网络；访客 Wi-Fi 或
 | 手动选择与取消 | 可在主界面选择文件、发送到 Mac、取消当前传输 |
 | 大文件进度页 | 32 MiB 起或大小未知时自动显示，传输期间保持亮屏；请保持前台 |
 | 有界流水线上传 | 最多 1 MiB 分块、4 个在途请求，不将整个文件载入内存 |
-| 轻量实现 | Java + Android 原生控件，无 WebView；APK 约 315 KiB |
+| 轻量实现 | Java + Android 原生控件，无 WebView；APK 约 351 KiB |
 
 ## 真实软件截图
 
@@ -111,18 +109,18 @@ Mac 应保持唤醒，并与手机处于能够互访的网络；访客 Wi-Fi 或
 
 <img src="https://smb.timmyagentic.si/assets/transfer-progress.png" width="280" alt="大文件传输进度页，显示百分比与保持前台亮屏提示">
 
-连接设置中的密码输入框默认隐藏，可选择显示。设置窗口启用了 Android 安全窗口标记，因此这里不展示该窗口的截图。
+连接设置中的密码输入框默认隐藏，可选择显示。登录窗口启用了 Android 安全窗口标记，因此这里不展示该窗口的截图。
 
 ## 权限与数据
 
-- **网络权限**：连接指定的 SMB 服务器。
+- **网络权限**：连接指定的 SMB 服务器。新版仅在设备选择页打开时查找附近的 SMB 服务。较旧的 Android 需要临时接收 Wi-Fi 多播，离开该页即释放多播锁。
 - **前台服务与通知权限**：显示传输过程和结果。
 - **文件访问**：仅使用你通过系统文件选择器或分享操作授予的 `content://` 读取权限，不请求整个存储空间访问权。
 - **连接凭证**：保存在手机本地，使用 Android Keystore 加密；不上传至项目官网。
 - **备份与截图**：关闭 Android 应用备份；包含密码的设置窗口禁止截屏。
 - **传输安全**：使用标准 SMB2/3 协商。请只连接可信局域网和服务器；本项目不保证每个服务器连接都强制启用 SMB 传输加密。
 
-官网只提供项目介绍、源码链接和安装包，不参与文件传输。
+官网提供项目介绍、设置说明和下载，不接收登录密码或传输的文件。
 
 ## 已知限制
 
@@ -138,7 +136,7 @@ Mac 应保持唤醒，并与手机处于能够互访的网络；访客 Wi-Fi 或
 
 ### 长时间后台传输
 
-系统分享的文件总大小达到 **32 MiB**，或有文件大小未知时，应用会自动打开传输进度页并保持亮屏。请让进度页留在前台直到显示「传输完成」。在 vivo V2502DA / Android 16 充电、前台亮屏的条件下，1 GiB 文件传输完成，接收文件与源文件的 SHA-256 一致。
+系统分享的文件总大小达到 **32 MiB**，或有文件大小未知时，应用会自动打开传输进度页并保持亮屏。传输中请保持前台，直到显示「已发送」或自动返回。在 vivo V2502DA / Android 16 充电、前台亮屏的条件下，1 GiB 文件传输完成，接收文件与源文件的 SHA-256 一致。
 
 小文件走后台通知流程，16 MiB 文件已通过后台传输和完成通知验证。早期版本在同一台 vivo 上测试 128 MiB 后台传输时，未充电时曾被系统冻结，充电时也有成功记录。手动锁屏或切换应用后，长传输仍可能受系统省电策略影响。其他设备的后台可靠性尚未充分验证。
 
@@ -210,8 +208,13 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ## 项目结构
 
 ```text
+mac-setup/               # Mac 助手、终端脚本和隔离测试
 app/src/main/java/local/smbshare/
-├── MainActivity.java   # 主界面与连接设置
+├── MainActivity.java   # 主界面与待分享文件
+├── ConnectActivity.java # 选设备、登录、选择和验证接收目录
+├── MacDiscovery.java   # 局域网 SMB 服务发现
+├── ShareCatalog.java   # 登录后读取共享列表
+├── SmbAccess.java      # 连接、认证及写入验证
 ├── ShareActivity.java  # 系统分享入口，按文件大小选择界面
 ├── TransferActivity.java # 大文件进度与亮屏提示
 ├── WindowedUploader.java # 有界在途请求、确认与取消
@@ -229,7 +232,7 @@ website/                # 官网源码入口
 
 ## 验证与参与
 
-现有 24 项单元测试覆盖文件名与重试记录、分享页面策略、服务器限制、在途缓冲生命周期、写入确认、取消/超时、签名回退与序列化一致性。真机验证还需检查分享授权、SMB 认证、文件内容一致性、取消/失败和通知行为。
+单元测试覆盖地址解析、共享列表、文件名与重试记录、分享页面策略、服务器限制、在途缓冲生命周期、写入确认、取消/超时、签名回退与序列化一致性。真机验证还需检查分享授权、SMB 认证、文件内容一致性、取消/失败和通知行为。
 
 欢迎提交 Issue 或 Pull Request。报告问题时，请附上手机型号、Android 版本、接收端系统、文件大小和复现步骤；请去除密码、个人文件内容以及截图中的私人信息。
 
@@ -243,4 +246,4 @@ website/                # 官网源码入口
 
 ---
 
-**English:** SMB Share is a small native Android share target that uploads selected files directly to a Mac or SMB2/3 share on your local network. Configure the destination once, choose “SMB 分享” in the system share sheet, and receive a notification when the upload completes. No desktop companion or cloud relay is required. Version 1.1.1 uses bounded four-request pipelining for large files. Shares of 32 MiB or unknown size open a progress page that keeps the screen awake; keep this page in the foreground. Android 9+, MIT licensed. Long-running background transfers are not yet reliable on some OEM devices; see the limitations above before use.
+**English:** SMB Share is a small native Android share target that uploads selected files directly to a Mac or SMB2/3 share on your local network. Configure the destination once, choose “SMB 分享” in the system share sheet, and receive a notification when the upload completes. No desktop companion or cloud relay is required. Version 1.1.2 uses bounded four-request pipelining for large files. Shares of 32 MiB or unknown size open a progress page that keeps the screen awake; keep this page in the foreground. Android 9+, MIT licensed. Long-running background transfers are not yet reliable on some OEM devices; see the limitations above before use.

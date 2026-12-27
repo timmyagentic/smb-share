@@ -17,9 +17,10 @@ public class Vault {
  static SharedPreferences prefs(Context c){return c.getSharedPreferences("settings",0);}
  // Confirm persistence before reporting that connection settings are saved.
  @android.annotation.SuppressLint("ApplySharedPref")
- static void save(Context c,String host,String share,String user,String pass) throws Exception {
+ static void save(Context c,String host,String share,String user,String pass,String name,String serverId,boolean inbox) throws Exception {
   Cipher x=Cipher.getInstance("AES/GCM/NoPadding");x.init(Cipher.ENCRYPT_MODE,key());
-  if(!prefs(c).edit().putString("host",host).putString("share",share).putString("user",user).putString("iv",Base64.encodeToString(x.getIV(),2)).putString("secret",Base64.encodeToString(x.doFinal(pass.getBytes(java.nio.charset.StandardCharsets.UTF_8)),2)).commit())throw new java.io.IOException("Settings could not be saved");
+  if(!prefs(c).edit().putString("device",name).putString("serverId",serverId).putBoolean("inbox",inbox)
+    .putString("host",host).putString("share",share).putString("user",user).putString("iv",Base64.encodeToString(x.getIV(),2)).putString("secret",Base64.encodeToString(x.doFinal(pass.getBytes(java.nio.charset.StandardCharsets.UTF_8)),2)).commit())throw new java.io.IOException("Settings could not be saved");
  }
  static String password(Context c) throws Exception {
   SharedPreferences p=prefs(c);if(!p.contains("secret"))return "";
