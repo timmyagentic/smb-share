@@ -1,20 +1,31 @@
 package local.smbshare;
-import android.app.*;import android.content.*;import android.net.Uri;import android.os.*;import android.view.*;import android.view.inputmethod.InputMethodManager;import android.widget.*;import android.graphics.Color;import android.graphics.Typeface;import android.graphics.drawable.GradientDrawable;import java.util.*;
+import android.app.*;import android.content.*;import android.net.Uri;import android.os.*;import android.view.*;import android.widget.*;import static local.smbshare.ShareUi.*;import java.util.*;
 public class MainActivity extends Activity {
  final ArrayList<Uri> files=new ArrayList<>();String batch=UUID.randomUUID().toString();
- LinearLayout root;TextView status,summary;ProgressBar progress;Button send,cancel;boolean registered=false,autoPending=false;
+ TextView status,summary,folder,detail;
+ String selectionNames="";
+ ProgressBar progress;
+ Button primary,secondary,connect;
+ boolean registered=false,autoPending=false;
  final BroadcastReceiver receiver=new BroadcastReceiver(){public void onReceive(Context c,Intent i){refresh();maybeAutoUpload();}};
  @Override public void onCreate(Bundle b){
   super.onCreate(b);
   if(b==null){
-   readIntent(getIntent());
    String action=getIntent().getAction();
+   if(!Intent.ACTION_VIEW.equals(action))readIntent(getIntent());
    autoPending=!files.isEmpty()&&(Intent.ACTION_SEND.equals(action)||Intent.ACTION_SEND_MULTIPLE.equals(action));
   }else{
    ArrayList<Uri> restored=b.getParcelableArrayList("files");if(restored!=null)files.addAll(restored);
    batch=b.getString("batch",batch);autoPending=b.getBoolean("autoPending",false);
   }
   build();
+  if(b!=null&&!autoPending&&!files.isEmpty())previewSelection();
+  if(b==null&&Intent.ACTION_VIEW.equals(getIntent().getAction())){
+   String code=getIntent().getDataString();
+   if(MacSetupCode.parse(code)==null)Toast.makeText(this,"配置码无效，请选 Mac",Toast.LENGTH_LONG).show();
+   else if(UploadService.running)Toast.makeText(this,"传完再扫码",Toast.LENGTH_LONG).show();
+   else startActivityForResult(new Intent(this,ConnectActivity.class).putExtra("macCode",code),9);
+  }else if(b==null&&!Vault.prefs(this).contains("secret"))settings();
  }
  @Override protected void onSaveInstanceState(Bundle state){
   super.onSaveInstanceState(state);state.putParcelableArrayList("files",files);state.putString("batch",batch);state.putBoolean("autoPending",autoPending);
@@ -33,52 +44,122 @@ public class MainActivity extends Activity {
   if(!files.isEmpty()&&!UploadService.running){UploadService.message="";UploadService.detail="";UploadService.percent=0;}
  }
  void add(Uri u){if(u!=null&&"content".equals(u.getScheme())&&!files.contains(u))files.add(u);}
- int dp(int x){return (int)(x*getResources().getDisplayMetrics().density);}
- TextView label(String text,int size,boolean bold){TextView t=new TextView(this);t.setText(text);t.setTextSize(size);t.setTextColor(Color.rgb(28,48,42));if(bold)t.setTypeface(null,Typeface.BOLD);t.setPadding(0,dp(8),0,dp(8));root.addView(t);return t;}
- Button button(String text,Runnable action){Button b=new Button(this);b.setText(text);b.setAllCaps(false);root.addView(b,new LinearLayout.LayoutParams(-1,dp(54)));b.setOnClickListener(v->action.run());return b;}
  void build(){
-  ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(24),dp(24),dp(24),dp(24));root.setBackgroundColor(Color.rgb(245,247,245));scroll.addView(root);setContentView(scroll);
-  scroll.setOnApplyWindowInsetsListener((v,in)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets x=in.getInsets(WindowInsets.Type.systemBars());v.setPadding(x.left,x.top,x.right,x.bottom);}else{v.setPadding(in.getSystemWindowInsetLeft(),in.getSystemWindowInsetTop(),in.getSystemWindowInsetRight(),in.getSystemWindowInsetBottom());}return in;});
-  label("SMB 分享",30,true);label("把文件，直接送到 Mac。",16,false);
-  summary=label("",16,true);status=label("",16,false);progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);root.addView(progress,new LinearLayout.LayoutParams(-1,dp(6)));
-  send=button("发送到 Mac",()->startUpload());cancel=button("取消传输",()->{UploadService.cancelled=true;status.setText("正在取消…");});
-  button("选择文件",()->{if(UploadService.running)return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);startActivityForResult(i,8);});
-  button("连接设置",()->settings());
-  label("文件通过局域网直传 · 同名自动改名\n不会覆盖已有文件 · 不需要电脑客户端",13,false);
-  refresh();if(!Vault.prefs(this).contains("secret"))settings();
+  ShareUi ui=new ShareUi(this);
+  LinearLayout bar=ui.actions();
+  bar.setGravity(Gravity.CENTER_VERTICAL);
+  TextView title=ui.text(bar,"SMB 分享",22,INK,true);
+  title.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+  connect=ui.link(bar,"设置",this::settings);
+  connect.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+  ui.space(2);
+  LinearLayout target=ui.card();
+  target.setPadding(ui.dp(16),ui.dp(36),ui.dp(16),ui.dp(30));
+  ImageView mac=new ImageView(this);
+  mac.setImageResource(R.drawable.ic_mac);mac.setBackground(ui.background(PALE));
+  mac.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  mac.setPadding(ui.dp(20),ui.dp(20),ui.dp(20),ui.dp(20));
+  LinearLayout.LayoutParams icon=new LinearLayout.LayoutParams(ui.dp(92),ui.dp(92));
+  icon.gravity=Gravity.CENTER_HORIZONTAL;icon.bottomMargin=ui.dp(15);
+  target.addView(mac,icon);
+  summary=ui.center(target,"",23,INK,true);
+  folder=ui.center(target,"",16,MUTED,false);
+  ui.gap(14);
+  status=ui.center(ui.root,"",18,GREEN,true);
+  detail=ui.center(ui.root,"",15,MUTED,false);
+  progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+  ui.root.addView(progress,new LinearLayout.LayoutParams(-1,ui.dp(12)));
+  ui.space(3);
+  primary=ui.button(ui.root,"",true,()->{});
+  secondary=ui.button(ui.root,"",false,this::choose);
+  refresh();
  }
- void refresh(){if(summary==null)return;summary.setText(files.isEmpty()?"在其他 App 中选择文件 → 分享 → SMB 分享":"已选择 "+files.size()+" 个文件\n目标："+Vault.prefs(this).getString("share","尚未设置"));status.setText(UploadService.message.isEmpty()?"准备就绪":UploadService.message+"\n"+UploadService.detail);progress.setProgress(UploadService.percent);send.setEnabled(!files.isEmpty()&&!UploadService.running);cancel.setVisibility(UploadService.running?View.VISIBLE:View.GONE);}
+ void choose(){
+  if(UploadService.running)return;
+  Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+      .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+  startActivityForResult(i,8);
+ }
+ // Never block the UI or the automatic share path on a document provider.
+ private void previewSelection(){
+  selectionNames="";
+  if(files.isEmpty())return;
+  String selection=batch;
+  ArrayList<Uri> first=new ArrayList<>(files.subList(0,Math.min(3,files.size())));
+  new Thread(()->{
+   ArrayList<String> labels=new ArrayList<>();
+   for(Uri file:first){
+    String column=android.provider.OpenableColumns.DISPLAY_NAME;
+    try(android.database.Cursor cursor=getContentResolver().query(file,new String[]{column},null,null,null)){
+     if(cursor==null||!cursor.moveToFirst())continue;
+     String name=cursor.getString(cursor.getColumnIndexOrThrow(column));
+     if(name!=null&&!name.trim().isEmpty())labels.add(Names.safe(name));
+    }catch(RuntimeException unavailable){/* Keep the count when a provider omits metadata. */}
+   }
+   runOnUiThread(()->{
+    if(!isDestroyed()&&!isFinishing()&&selection.equals(batch)){
+     selectionNames=String.join("\n",labels);refresh();
+    }
+   });
+  },"smb-selection").start();
+ }
+ void refresh(){
+  if(summary==null)return;
+  SharedPreferences prefs=Vault.prefs(this);
+  boolean ready=prefs.contains("secret"),running=UploadService.running;
+  String target=Destination.label(prefs.getString("share",""),prefs.getBoolean("inbox",false));
+  summary.setText(ready?prefs.getString("device",prefs.getString("host","")):"未连接");
+  folder.setText(ready?target:"请选择 Mac");
+  String message=UploadService.message;
+  boolean failed=UploadService.FAILED.equals(message);
+  UploadService.Snapshot own=UploadService.snapshot(batch);
+  boolean selected=!files.isEmpty()&&!(own!=null&&own.finished&&own.percent==100);
+  boolean preview=selected&&!running&&(message.isEmpty()||own==null);
+  boolean single=files.size()==1&&!selectionNames.isEmpty();
+  String heading=preview?(single?selectionNames:"已选 "+files.size()+" 个文件"):message;
+  status.setText(heading);status.setTextColor(failed?0xffa12f1c:GREEN);
+  status.setVisibility(heading.isEmpty()?View.GONE:View.VISIBLE);
+  String body=preview?(single?"":selectionNames):message.isEmpty()?"":UploadService.detail;
+  detail.setText(body);
+  detail.setVisibility(body.isEmpty()?View.GONE:View.VISIBLE);
+  progress.setVisibility(running?View.VISIBLE:View.GONE);
+  progress.setIndeterminate(running&&UploadService.percent==0);
+  progress.setProgress(UploadService.percent);
+  String action=running?"取消":!ready?"连接":!selected?"选文件":failed?"重试":"发送";
+  primary.setEnabled(true);primary.setText(action);
+  primary.setOnClickListener(v->{
+   if(running){if(UploadService.running){UploadService.cancelled=true;status.setText("取消中…");}return;}
+   if(!ready)settings();else if(selected)startUpload();else choose();
+  });
+  secondary.setVisibility(!running&&(!ready||selected)?View.VISIBLE:View.GONE);
+  secondary.setText(selected?"重选":"选文件");
+  connect.setVisibility(!running&&ready?View.VISIBLE:View.GONE);
+  connect.setText(failed&&selected?"修改连接":"设置");
+ }
  // Older Android uses a signature permission instead of API 33 receiver flags.
  @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
  @Override protected void onStart(){super.onStart();if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,new IntentFilter(UploadService.UPDATE),Context.RECEIVER_NOT_EXPORTED);else registerReceiver(receiver,new IntentFilter(UploadService.UPDATE),"local.smbshare.INTERNAL",null);registered=true;refresh();}
  @Override protected void onStop(){if(registered){unregisterReceiver(receiver);registered=false;}super.onStop();}
- @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req==8&&result==RESULT_OK&&data!=null){autoPending=false;files.clear();batch=UUID.randomUUID().toString();add(data.getData());if(data.getClipData()!=null)for(int n=0;n<data.getClipData().getItemCount();n++)add(data.getClipData().getItemAt(n).getUri());UploadService.message="";refresh();}}
- EditText field(LinearLayout form,String hint,String value,boolean secret){TextView title=new TextView(this);title.setText(hint);form.addView(title);EditText e=new EditText(this);e.setSingleLine(true);e.setText(value);e.setInputType(secret?129:1);e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);form.addView(e,new LinearLayout.LayoutParams(-1,dp(52)));return e;}
+ @Override protected void onActivityResult(int req,int result,Intent data){
+  super.onActivityResult(req,result,data);
+  if(req==9){
+   autoPending=result==RESULT_OK&&data!=null&&data.getBooleanExtra("send",false)&&!files.isEmpty();
+   if(result==RESULT_OK){UploadService.message="";UploadService.detail="";UploadService.percent=0;}
+   refresh();
+  }else if(req==8&&result==RESULT_OK&&data!=null){
+   autoPending=false;files.clear();batch=UUID.randomUUID().toString();add(data.getData());
+   if(data.getClipData()!=null)for(int n=0;n<data.getClipData().getItemCount();n++)add(data.getClipData().getItemAt(n).getUri());
+   UploadService.message="";previewSelection();refresh();
+   if(!Vault.prefs(this).contains("secret"))settings();
+  }
+ }
  void settings(){
-  if(UploadService.running){Toast.makeText(this,"请等待传输完成",Toast.LENGTH_SHORT).show();return;}
-  LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(24),dp(8),dp(24),dp(8));
-  android.content.SharedPreferences p=Vault.prefs(this);
-  EditText host=field(form,"Mac 地址（不含 smb://）",p.getString("host",""),false);
-  EditText share=field(form,"共享名称",p.getString("share","PhoneInbox"),false);
-  EditText user=field(form,"用户名",p.getString("user",""),false);
-  EditText password=field(form,"Mac 登录密码（加密保存在手机）","",true);password.setHint(p.contains("secret")?"留空保留已有密码":"请在手机上输入");
-  password.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
-  CheckBox showPassword=new CheckBox(this);showPassword.setText("显示密码");showPassword.setChecked(false);form.addView(showPassword);
-  showPassword.setOnCheckedChangeListener((button,checked)->{
-   int cursor=password.getSelectionEnd();
-   password.setTransformationMethod(checked?null:android.text.method.PasswordTransformationMethod.getInstance());
-   password.setSelection(Math.max(0,Math.min(cursor,password.length())));
-  });
-  AlertDialog d=new AlertDialog.Builder(this).setTitle("连接 Mac").setView(form).setNegativeButton("取消",null).setPositiveButton("保存",null).create();
-  final EditText enteredPassword=password;
-  d.setOnDismissListener(dialog->{enteredPassword.setText("");enteredPassword.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());});
-  d.getWindow();d.setOnShowListener(v->{d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);d.getButton(-1).setOnClickListener(w->{
-   try{String h=host.getText().toString().trim(),s=share.getText().toString().trim(),u=user.getText().toString().trim();
-    if(h.isEmpty()||h.contains("/")||h.contains(":")||s.isEmpty()||s.contains("/")||s.contains("\\")||u.isEmpty())throw new IllegalArgumentException();
-    String pw=password.getText().toString();if(pw.isEmpty())pw=Vault.password(this);if(pw.isEmpty()){password.setError("请输入密码");return;}
-    Vault.save(this,h,s,u,pw);password.setText("");d.dismiss();UploadService.message="";refresh();maybeAutoUpload();
-   }catch(Exception e){Toast.makeText(this,"设置未保存，请检查输入",Toast.LENGTH_LONG).show();}
-  });});d.show();
+  if(UploadService.running){Toast.makeText(this,"传完再设置",Toast.LENGTH_SHORT).show();return;}
+  UploadService.Snapshot own=UploadService.snapshot(batch);
+  boolean pending=!files.isEmpty()&&(autoPending||!Vault.prefs(this).contains("secret")||
+     own!=null&&own.finished&&UploadService.FAILED.equals(own.message));
+  autoPending=false;
+  startActivityForResult(new Intent(this,ConnectActivity.class).putExtra("pending",pending?files.size():0),9);
  }
  void startUpload(){
   if(files.isEmpty()||UploadService.running)return;
@@ -90,6 +171,6 @@ public class MainActivity extends Activity {
    Intent page=new Intent(this,TransferActivity.class).putParcelableArrayListExtra("uris",files).putExtra("batch",batch).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
    page.setClipData(request.getClipData());startActivity(page);
   }else startForegroundService(request);
-  send.setEnabled(false);
+  primary.setEnabled(false);
  }
 }

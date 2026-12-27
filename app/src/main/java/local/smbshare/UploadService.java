@@ -1,8 +1,9 @@
 package local.smbshare;
 import android.app.*;import android.content.*;import android.net.Uri;import android.os.*;import android.database.Cursor;import android.provider.OpenableColumns;
-import java.io.*;import java.util.*;import java.util.concurrent.TimeUnit;
-import com.hierynomus.smbj.*;import com.hierynomus.smbj.connection.Connection;import com.hierynomus.smbj.auth.AuthenticationContext;import com.hierynomus.smbj.session.Session;import com.hierynomus.smbj.share.DiskShare;import com.hierynomus.msdtyp.AccessMask;import com.hierynomus.msfscc.FileAttributes;import com.hierynomus.mssmb2.*;
+import java.io.*;import java.util.*;
+import com.hierynomus.smbj.*;import com.hierynomus.smbj.connection.Connection;import com.hierynomus.smbj.session.Session;import com.hierynomus.smbj.share.DiskShare;import com.hierynomus.mssmb2.*;
 public class UploadService extends Service {
+ static final String FAILED="发送失败",DONE="已发送";
  static final String UPDATE="local.smbshare.UPDATE";
  static volatile boolean running=false,cancelled=false;
  static volatile String message="", detail="";
@@ -32,18 +33,18 @@ public class UploadService extends Service {
  }
  @Override public int onStartCommand(Intent i,int flags,int id){
   if(i==null)return START_NOT_STICKY;
-  remember(i.getStringExtra("batch"),new Snapshot("等待传输","前面的文件完成后自动开始",0,false,false));queue.addLast(new Intent(i));if(!running)startNext();return START_NOT_STICKY;
+  remember(i.getStringExtra("batch"),new Snapshot("排队中","",0,false,false));queue.addLast(new Intent(i));if(!running)startNext();return START_NOT_STICKY;
  }
  void startNext(){
   Intent i=queue.removeFirst();activeBatch=i.getStringExtra("batch");
-  running=true;cancelled=false;message="准备连接";detail="";percent=0;
+  running=true;cancelled=false;message="连接中…";detail="";percent=0;
   remember(activeBatch,new Snapshot(message,detail,0,true,false));startForeground(1,notification());
   ArrayList<Uri> uris=i.getParcelableArrayListExtra("uris");String batch=i.getStringExtra("batch");
   new Thread(()->upload(uris,batch),"smb-upload").start();
  }
  void resultNotification(){
-  String title=percent==100?"已发送到 Mac":message;
-  String text=percent==100?detail:detail+" 点击检查设置后重新分享。";
+  String title=percent==100?DONE:message;
+  String text=detail;
   Notification n=new Notification.Builder(this,"result").setSmallIcon(local.smbshare.R.drawable.ic_share)
    .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
    .setContentIntent(PendingIntent.getActivity(this,1,new Intent(this,MainActivity.class).setAction(Intent.ACTION_MAIN),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)).build();
@@ -53,12 +54,12 @@ public class UploadService extends Service {
   try {
    if(uris==null||uris.isEmpty())throw new IOException("没有可上传的文件");
    android.content.SharedPreferences p=Vault.prefs(this);
-   char[] password=Vault.password(this).toCharArray();
-   SmbConfig config=SmbConfig.builder().withTimeout(30,TimeUnit.SECONDS).withSoTimeout(30,TimeUnit.SECONDS).withSecurityProvider(new AndroidSecurityProvider()).withTransportLayerFactory(new WriteTransportFactory()).build();
-   try(SMBClient client=new SMBClient(config);Connection c=client.connect(p.getString("host",""))){
-    Session session;
-    try{session=c.authenticate(new AuthenticationContext(p.getString("user",""),password,""));}finally{Arrays.fill(password,'\0');}
+   boolean inbox=p.getBoolean("inbox",false);
+   String destination=Destination.label(p.getString("share",""),inbox);
+   try(SMBClient client=SmbAccess.client(30);Connection c=client.connect(p.getString("host",""));
+       Session session=SmbAccess.login(c,p.getString("serverId",""),p.getString("user",""),Vault.password(this))){
     try(DiskShare share=(DiskShare)session.connectShare(p.getString("share",""))){
+     String savedName="";
      int count=0;
      int maxChunk=Math.min(1024*1024,c.getNegotiatedProtocol().getMaxWriteSize());
      if(!c.getConnectionContext().supportsMultiCredit())maxChunk=Math.min(maxChunk,64*1024);
@@ -71,24 +72,24 @@ public class UploadService extends Service {
       try(Cursor cur=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE},null,null,null)){
        if(cur!=null&&cur.moveToFirst()){name=cur.getString(0);if(!cur.isNull(1))size=cur.getLong(1);}
       }
-      name=Names.safe(name);final String temp=".smbshare-"+UUID.randomUUID()+".part";
+      name=Names.safe(name);final String temp=Destination.path(inbox,".smbshare-"+UUID.randomUUID()+".part");
       boolean renamed=false;
       try {
        try(InputStream in=getContentResolver().openInputStream(uri);
-        com.hierynomus.smbj.share.File out=share.openFile(temp,EnumSet.of(AccessMask.GENERIC_WRITE,AccessMask.DELETE),EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),SMB2ShareAccess.ALL,SMB2CreateDisposition.FILE_CREATE,EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE))){
+        com.hierynomus.smbj.share.File out=SmbAccess.create(share,temp)){
         if(in==null)throw new IOException("无法读取文件");
         int chunk=UploadPolicy.chunk(size,maxChunk),window=UploadPolicy.window(size,chunk,4);
         final long[] lastUpdate={0};final int number=count+1;final String displayName=name;final long displaySize=size;
-        update("上传 "+number+" / "+uris.size(),name,0);
+        update(uris.size()==1?"发送中":"发送 "+number+" / "+uris.size(),name,0);
         WindowedUploader.copy(in,(data,pos,length)->out.writeAsync(data,pos,0,length),chunk,window,()->cancelled,confirmed->{
          if(SystemClock.elapsedRealtime()-lastUpdate[0]>250){
           lastUpdate[0]=SystemClock.elapsedRealtime();
-          update("上传 "+number+" / "+uris.size(),displayName+" · "+android.text.format.Formatter.formatShortFileSize(this,confirmed),displaySize>0?(int)Math.min(99,confirmed*100/displaySize):0);
+          update(uris.size()==1?"发送中":"发送 "+number+" / "+uris.size(),displayName+" · "+android.text.format.Formatter.formatShortFileSize(this,confirmed),displaySize>0?(int)Math.min(99,confirmed*100/displaySize):0);
          }
         },new WindowedUploader.Stats());
         if(cancelled)throw new InterruptedIOException();
         for(int suffix=0;suffix<10000;suffix++){
-         try{out.rename(Names.numbered(name,suffix),false);renamed=true;break;}
+         try{savedName=Names.numbered(name,suffix);out.rename(Destination.path(inbox,savedName),false);renamed=true;break;}
          catch(SMBApiException e){if(e.getStatusCode()!=0xC0000035L)throw e;}
         }
         if(!renamed)throw new IOException("同名文件过多");
@@ -96,19 +97,18 @@ public class UploadService extends Service {
       }finally{if(!renamed)try{share.rm(temp);}catch(Exception ignored){}}
       completed.add(batch,fileIndex);count++;
      }
-     update("传输完成",count+" 个文件已保存到 "+p.getString("share",""),100);
+     update(DONE,(count==1&&!savedName.isEmpty()?savedName:count+" 个文件")+" → "+destination,100);
     }
-   }finally{Arrays.fill(password,'\0');}
+   }
   }catch(Exception e){
    Throwable cause=e;for(int depth=0;cause!=null&&depth<6;depth++,cause=cause.getCause()){
     android.util.Log.e("SmbShare", "Failure type: "+cause.getClass().getName());
     for(StackTraceElement frame:cause.getStackTrace())android.util.Log.e("SmbShare", " at "+frame.toString());
    }
    String reason;
-   if(cancelled||e instanceof InterruptedIOException)reason="已取消，可重试未完成的文件";
-   else if(e instanceof SMBApiException)reason="SMB 状态："+((SMBApiException)e).getStatus()+"。请检查账户和共享权限。";
-   else reason="请检查 Wi-Fi、Mac 是否唤醒、地址与密码；然后重试。";
-   update(cancelled?"已取消":"传输失败",reason,0);
+   if(cancelled)reason="可重试未完成的文件";
+   else reason=SmbAccess.explain(e,true);
+   update(cancelled?"已取消":FAILED,reason,0);
   }finally{
    // Publish idle only after resources are closed, serialized with onStartCommand.
    new Handler(getMainLooper()).post(()->{remember(activeBatch,new Snapshot(message,detail,percent,false,true));running=false;stopForeground(STOP_FOREGROUND_REMOVE);resultNotification();if(queue.isEmpty())stopSelf();else startNext();sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));});

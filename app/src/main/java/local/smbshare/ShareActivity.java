@@ -32,15 +32,16 @@ public class ShareActivity extends Activity {
   if(Intent.ACTION_SEND.equals(source.getAction()))add(files,source.getParcelableExtra(Intent.EXTRA_STREAM));
   else if(Intent.ACTION_SEND_MULTIPLE.equals(source.getAction())){ArrayList<Uri> items=source.getParcelableArrayListExtra(Intent.EXTRA_STREAM);if(items!=null)for(Uri uri:items)add(files,uri);}
   if(files.isEmpty()&&source.getClipData()!=null)for(int n=0;n<source.getClipData().getItemCount();n++)add(files,source.getClipData().getItemAt(n).getUri());
-  if(files.isEmpty()){Toast.makeText(this,"没有可发送的文件",Toast.LENGTH_SHORT).show();finish();return;}
+  if(files.isEmpty()){Toast.makeText(this,"未选文件",Toast.LENGTH_SHORT).show();finish();return;}
   try{
    String batch=UUID.randomUUID().toString();
    if(needsPage(this,files)){
     Intent page=new Intent(source).setClass(this,TransferActivity.class).putParcelableArrayListExtra("uris",files).putExtra("batch",batch);
+    page.putExtra("directShare",true);
     page.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);page.setClipData(UploadService.request(this,files,batch).getClipData());startActivity(page);
    }else startForegroundService(UploadService.request(this,files,batch));
   }
-  catch(RuntimeException e){Toast.makeText(this,"后台传输暂不可用，请在应用内重试",Toast.LENGTH_LONG).show();startActivity(new Intent(source).setClass(this,MainActivity.class));}
+  catch(RuntimeException e){Toast.makeText(this,"无法后台发送，请重试",Toast.LENGTH_LONG).show();startActivity(new Intent(source).setClass(this,MainActivity.class));}
   finish();overridePendingTransition(0,0);
  }
  static boolean needsPage(android.content.Context context,ArrayList<Uri> files){

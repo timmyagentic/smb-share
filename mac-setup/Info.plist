@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>si.timmyagentic.smbshare.setup</string>
+<key>CFBundleDisplayName</key><string>SMB Share 设置助手</string>
+<key>CFBundleName</key><string>SMB Share Setup</string>
+<key>CFBundleExecutable</key><string>Setup</string>
+<key>CFBundleIconFile</key><string>Setup.icns</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>1.1.0</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>检查本机共享状态，帮助手机在局域网连接。</string>
+</dict></plist>
